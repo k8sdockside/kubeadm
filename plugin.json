@@ -1,0 +1,170 @@
+{
+    "$schema": "https://raw.githubusercontent.com/k8sdockside/k8sdockside/main/docs/plugin.schema.json",
+    "id": "kubeadm",
+    "name": "kubeadm",
+    "version": "1.0.0",
+    "minAppVersion": "0.1.36",
+    "tagline": "the control plane, a live upgrade checklist, and the settings an upgrade would undo",
+    "logo": "logo.svg",
+    "icon": "server",
+    "category": "platform",
+    "docs": "https://kubernetes.io/docs/reference/setup-tools/kubeadm/",
+    "author": "K8s Dockside",
+    "authorUrl": "https://github.com/k8sdockside",
+    "links": [
+        {
+            "label": "kubeadm documentation",
+            "url": "https://kubernetes.io/docs/reference/setup-tools/kubeadm/"
+        },
+        {
+            "label": "Upgrading a cluster",
+            "url": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"
+        },
+        {
+            "label": "Kubernetes releases",
+            "url": "https://kubernetes.io/releases/"
+        },
+        {
+            "label": "GitHub",
+            "url": "https://github.com/kubernetes/kubeadm"
+        },
+        {
+            "label": "Plugin source",
+            "url": "https://github.com/k8sdockside/kubeadm"
+        }
+    ],
+    "description": "kubeadm sets up Kubernetes on machines of your own, and leaves running and upgrading it to you. This plugin is for that part.\n\nThe Overview draws the cluster: every control plane with its API server, controller manager, scheduler and etcd, which of them leads, and how many control planes it can lose. Upgrade shows which version every part of every node runs, which versions you can go to, what would block each drain, and the exact commands for each node in order. It reads the cluster while you work, so a step ticks itself off when it has taken effect. Control plane compares the flags each control plane runs with, and names the ones that are not in kubeadm's own configuration, because the next upgrade writes the manifests again without them.\n\nIt only reads the cluster. The commands are for you to copy and run: kubeadm works on the machine itself. A button opens a terminal there, with your own SSH client and keys, once you have seen the command and said yes. It cannot see when the certificates on the control planes expire; it says how to check.",
+    "requires": [
+        {
+            "kind": "nodes",
+            "label": "Nodes"
+        }
+    ],
+    "overview": {
+        "entry": "overview.html"
+    },
+    "views": [
+        {
+            "id": "upgrade",
+            "label": "Upgrade",
+            "icon": "layers",
+            "type": "custom",
+            "entry": "upgrade.html"
+        },
+        {
+            "id": "control-plane",
+            "label": "Control plane",
+            "icon": "sliders",
+            "type": "custom",
+            "entry": "control-plane.html"
+        }
+    ],
+    "charts": [
+        {
+            "id": "api-rate",
+            "label": "API requests",
+            "attach": "overview",
+            "unit": "ops/s",
+            "legend": "instance",
+            "description": "Requests each API server answers per second.",
+            "query": "sum by (instance) (rate(apiserver_request_total[5m]))"
+        },
+        {
+            "id": "api-latency",
+            "label": "API latency, p99",
+            "attach": "overview",
+            "unit": "seconds",
+            "legend": "instance",
+            "description": "99 of 100 requests are answered within this. Watches, lists and exec sessions are left out, because they are slow by nature.",
+            "query": "histogram_quantile(0.99, sum by (le, instance) (rate(apiserver_request_duration_seconds_bucket{verb!~\"WATCH|CONNECT|LIST\"}[5m])))"
+        },
+        {
+            "id": "api-errors",
+            "label": "API errors",
+            "attach": "overview",
+            "unit": "percent",
+            "legend": "instance",
+            "description": "Share of requests answered with a 5xx, which is the API server's own fault and not the caller's.",
+            "query": "sum by (instance) (rate(apiserver_request_total{code=~\"5..\"}[5m])) / sum by (instance) (rate(apiserver_request_total[5m])) or sum by (instance) (rate(apiserver_request_total[5m])) * 0"
+        },
+        {
+            "id": "etcd-latency",
+            "label": "etcd latency",
+            "attach": "overview",
+            "unit": "seconds",
+            "legend": "instance",
+            "description": "How long etcd takes to answer, on average, as each API server sees it. Rising latency is usually a slow disk.",
+            "query": "sum by (instance) (rate(etcd_request_duration_seconds_sum[5m])) / sum by (instance) (rate(etcd_request_duration_seconds_count[5m]))"
+        },
+        {
+            "id": "etcd-size",
+            "label": "etcd database",
+            "attach": "overview",
+            "unit": "bytes",
+            "legend": "instance",
+            "description": "Size of the database, as each API server sees it. etcd stops taking writes at 2 GiB unless its quota is raised.",
+            "query": "max by (instance) (apiserver_storage_size_bytes)"
+        },
+        {
+            "id": "inflight",
+            "label": "Requests in flight",
+            "attach": "overview",
+            "unit": "count",
+            "legend": "instance",
+            "description": "Requests each API server is working on right now.",
+            "query": "sum by (instance) (apiserver_current_inflight_requests)"
+        },
+        {
+            "id": "kubelet-cert-days",
+            "label": "Kubelet certificate, days left",
+            "attach": "overview",
+            "unit": "count",
+            "legend": "node",
+            "description": "Days until each kubelet's client certificate expires. The kubelet renews it by itself, well before.",
+            "query": "min by (node) (kubelet_certificate_manager_client_ttl_seconds) / 86400"
+        },
+        {
+            "id": "deprecated-apis",
+            "label": "Deprecated APIs in use",
+            "attach": "overview",
+            "unit": "count",
+            "description": "APIs something has asked for since the API server started that a later version removes.",
+            "query": "max by (group, version, resource, removed_release) (apiserver_requested_deprecated_apis{removed_release!=\"\"})"
+        }
+    ],
+    "ui": {
+        "kinds": [
+            "pods",
+            "configmaps",
+            "daemonsets",
+            "deployments",
+            "leases",
+            "poddisruptionbudgets"
+        ],
+        "releases": [
+            {
+                "github": "kubernetes/kubernetes"
+            }
+        ],
+        "tools": [
+            {
+                "id": "ssh",
+                "label": "SSH",
+                "command": "ssh",
+                "files": [
+                    {
+                        "id": "key",
+                        "label": "SSH key",
+                        "flag": "-i"
+                    }
+                ],
+                "run": [
+                    "-t *",
+                    "-t -p * *",
+                    "-t -J * *",
+                    "-t -p * -J * *"
+                ]
+            }
+        ]
+    }
+}
